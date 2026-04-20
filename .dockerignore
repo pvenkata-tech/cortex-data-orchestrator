@@ -1,0 +1,46 @@
+# Version control
+.git
+.gitignore
+
+# Python artefacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Data (mounted via volume in docker-compose)
+data/
+
+# Test artefacts
+.pytest_cache/
+.coverage
+htmlcov/
+*.xml
+
+# IDE / OS
+.cursor/
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+
+# Secrets — NEVER bake into image
+.env
+*.pem
+*.key
+
+# CI artefacts
+.github/
+
+# Notebooks
+*.ipynb

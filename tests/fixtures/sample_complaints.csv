@@ -1,0 +1,11 @@
+complaint_id,date,shift,plant,line,machine_id,defect_type,defect_count,total_inspected,inspector,notes
+QC-2026-03-22-0001,2026-03-22,Day,Plant 4,Line-A,MDU-A01,Surface Finish,4,300,QI-001,
+QC-2026-03-22-0002,2026-03-22,Night,Plant 4,Line-A,MDU-A01,Surface Finish,6,280,QI-002,
+QC-2026-03-23-0003,2026-03-23,Day,Plant 4,Line-A,CVB-A02,Weld Porosity,3,310,QI-001,
+QC-2026-03-23-0004,2026-03-23,Night,Plant 4,Line-B,MDU-B01,Dimensional Variance,5,295,QI-003,
+QC-2026-04-01-0005,2026-04-01,Day,Plant 4,Line-A,MDU-A01,Surface Finish,28,290,QI-001,Elevated defect rate -- linked to maintenance event
+QC-2026-04-01-0006,2026-04-01,Night,Plant 4,Line-A,MDU-A01,Surface Finish,35,305,QI-002,Elevated defect rate -- linked to maintenance event
+QC-2026-04-02-0007,2026-04-02,Day,Plant 4,Line-A,MDU-A01,Surface Finish,22,315,QI-001,Elevated defect rate -- linked to maintenance event
+QC-2026-04-02-0008,2026-04-02,Night,Plant 4,Line-B,MDU-B01,Dimensional Variance,7,290,QI-003,
+QC-2026-04-03-0009,2026-04-03,Day,Plant 4,Line-A,MDU-A01,Surface Finish,18,280,QI-002,Elevated defect rate -- linked to maintenance event
+QC-2026-04-03-0010,2026-04-03,Night,Plant 4,Line-C,MDU-C01,Alignment Fault,4,320,QI-001,

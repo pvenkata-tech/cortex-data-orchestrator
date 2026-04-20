@@ -1,0 +1,77 @@
+services:
+
+  # ── Test runner ───────────────────────────────────────────────────────────────
+  # Same image as production — guarantees everyone tests in identical environment.
+  # Usage:  docker compose run --rm test
+  #         docker compose run --rm test pytest tests/test_api.py -v
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    image: rca-agent:test
+    container_name: rca-agent-test
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-sk-ant-test-key-for-local}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5-20250929}
+      - LOG_JSON=false
+      - LOG_LEVEL=INFO
+      - ENVIRONMENT=test
+    env_file:
+      - .env
+    profiles:
+      - test
+
+  # ── Main API service ─────────────────────────────────────────────────────────
+  rca-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: rca-agent:latest
+    container_name: rca-agent
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - LOG_LEVEL=INFO
+      - LOG_JSON=true
+      - API_WORKERS=2
+    env_file:
+      - .env
+    volumes:
+      - rca-data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      pipeline-init:
+        condition: service_completed_successfully
+
+  # ── One-shot pipeline bootstrap ───────────────────────────────────────────────
+  pipeline-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: rca-agent:latest
+    container_name: pipeline-init
+    command:
+      - python
+      - -m
+      - pipelines.run_pipeline
+    environment:
+      - ENVIRONMENT=production
+      - LOG_JSON=true
+    env_file:
+      - .env
+    volumes:
+      - rca-data:/app/data
+
+volumes:
+  rca-data:
+    driver: local

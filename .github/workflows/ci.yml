@@ -1,0 +1,194 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  PYTHON_VERSION: "3.11"
+  ANTHROPIC_API_KEY: "sk-ant-test-key-for-ci"
+  CLAUDE_MODEL: "claude-sonnet-4-5-20250929"
+
+jobs:
+
+  # ── Build shared test image ───────────────────────────────────────────────────
+  # Built once, reused by lint, test, and security jobs via the GHA cache.
+  build-test-image:
+    name: Build test image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build test image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: test
+          push: false
+          load: true
+          tags: rca-agent:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Save image to tar
+        run: docker save rca-agent:test -o /tmp/rca-agent-test.tar
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rca-agent-test-image
+          path: /tmp/rca-agent-test.tar
+          retention-days: 1
+
+  # ── Lint & type-check ────────────────────────────────────────────────────────
+  lint:
+    name: Lint & format check
+    runs-on: ubuntu-latest
+    needs: build-test-image
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          name: rca-agent-test-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load -i /tmp/rca-agent-test.tar
+
+      - name: Ruff lint
+        run: docker run --rm rca-agent:test ruff check . --output-format=github
+
+      - name: Ruff format check
+        run: docker run --rm rca-agent:test ruff format --check .
+
+      - name: Mypy type check
+        run: docker run --rm rca-agent:test mypy core/ config/ --ignore-missing-imports --no-error-summary
+
+  # ── Tests ─────────────────────────────────────────────────────────────────────
+  # All matrix versions run the same Docker image — identical environment every time.
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    needs: build-test-image
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          name: rca-agent-test-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load -i /tmp/rca-agent-test.tar
+
+      - name: Run tests
+        run: |
+          docker run --rm \
+            -e ANTHROPIC_API_KEY=${{ env.ANTHROPIC_API_KEY }} \
+            -e CLAUDE_MODEL=${{ env.CLAUDE_MODEL }} \
+            -e LOG_JSON=false \
+            -e LOG_LEVEL=INFO \
+            -e ENVIRONMENT=test \
+            rca-agent:test \
+            pytest tests/ \
+              --tb=short \
+              -q \
+              --junit-xml=/tmp/junit.xml \
+              --cov=. \
+              --cov-report=xml:/tmp/coverage.xml \
+              --cov-report=term-missing \
+              --cov-fail-under=70
+
+      - name: Copy test results out of container
+        if: always()
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}/test-results:/out \
+            -e ANTHROPIC_API_KEY=${{ env.ANTHROPIC_API_KEY }} \
+            -e CLAUDE_MODEL=${{ env.CLAUDE_MODEL }} \
+            -e LOG_JSON=false \
+            -e ENVIRONMENT=test \
+            rca-agent:test \
+            sh -c "pytest tests/ -q --junit-xml=/out/junit.xml --cov=. --cov-report=xml:/out/coverage.xml 2>/dev/null || true"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: test-results/coverage.xml
+
+  # ── Coverage report (main only) ───────────────────────────────────────────────
+  coverage-report:
+    name: Coverage report
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      - name: Comment coverage on commit
+        uses: irongut/CodeCoverageSummary@v1.3.0
+        with:
+          filename: coverage.xml
+          badge: true
+          format: markdown
+          output: both
+
+  # ── Docker production image build check ──────────────────────────────────────
+  docker:
+    name: Docker production build check
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: production
+          push: false
+          tags: rca-agent:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Security scan ─────────────────────────────────────────────────────────────
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    needs: build-test-image
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          name: rca-agent-test-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load -i /tmp/rca-agent-test.tar
+
+      - name: Bandit security scan
+        run: docker run --rm rca-agent:test bandit -r . -x tests/,data/,canvases/ -ll
